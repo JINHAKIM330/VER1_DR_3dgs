@@ -1,8 +1,25 @@
 *.pyc
+*.mp4
 .vscode
+__pycache__
 output
 build
-diff_rasterization/diff_rast.egg-info
-diff_rasterization/dist
+submodules/diff-gaussian-rasterization_c3/diff_gaussian_rasterization_c3.egg-info
+submodules/diff-gaussian-rasterization_c7/diff_gaussian_rasterization_c7.egg-info
+submodules/simple-knn/simple_knn.egg-info
+submodules/cubemapencoder/cubemapencoder.egg-info
 tensorboard_3d
 screenshots
+data
+util_scripts
+video_bp_files
+videos
+visual_train
+ref_nerf_envs
+
+
+
+*.zip
+*.sh
+*.png
+submodules/**/doc/  # 아까 본 수많은 문서 파일들 제외

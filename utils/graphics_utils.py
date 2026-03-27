@@ -14,10 +14,19 @@ import math
 import numpy as np
 from typing import NamedTuple
 
+# utils/graphics_utils.py
+
+import torch
+import math
+import numpy as np
+from typing import NamedTuple
+
+# [DR 수정] BasicPointCloud 정의에 refl(반사율) 필드 추가
 class BasicPointCloud(NamedTuple):
     points : np.array
     colors : np.array
     normals : np.array
+    refl : np.array # 이 라인을 반드시 추가해야 합니다.
 
 def geom_transform_points(points, transf_matrix):
     P, _ = points.shape
@@ -75,3 +84,56 @@ def fov2focal(fov, pixels):
 
 def focal2fov(focal, pixels):
     return 2*math.atan(pixels/(2*focal))
+
+
+
+'''
+def getProjectionMatrixCorrect(znear, zfar, h, w, focal):
+    # Deferred Reflection 버전에서 오프셋이 있는 카메라를 위해 사용하는 투영 행렬 계산 함수입니다.
+    top = h / (2 * focal) * znear
+    bottom = -top
+    right = w / (2 * focal) * znear
+    left = -right
+
+    P = torch.zeros(4, 4)
+    z_sign = 1.0
+    P = 2.0 * znear / (right - left)
+    P[1] = 2.0 * znear / (top - bottom)
+    P[2] = (right + left) / (right - left)
+    P[1, 2] = (top + bottom) / (top - bottom)
+    P[2, 3] = z_sign
+    P[2] = z_sign * zfar / (zfar - znear)
+    P[2, 3] = -(zfar * znear) / (zfar - znear)
+    return P
+    '''
+
+
+def getProjectionMatrixCorrect(znear, zfar, HWK, focalX, focalY):
+    # HWK = [H, W, fx, fy, cx, cy]
+    H = float(HWK[0])
+    W = float(HWK[1])
+    fx = float(focalX)
+    fy = float(focalY)
+    cx = float(HWK[4])
+    cy = float(HWK[5])
+
+    # ... 이후 원본 논문 공식 적용
+    # 원본 논문 공식 적용 (비대칭 Frustum 계산)
+    top = (cy / fy) * znear
+    bottom = -(H - cy) / fy * znear
+    right = (cx / fx) * znear
+    left = -(W - cx) / fx * znear
+
+    P = torch.zeros((4, 4), device="cuda")
+
+    z_sign = 1.0
+
+    P[0, 0] = 2.0 * znear / (right - left)
+    P[1, 1] = 2.0 * znear / (top - bottom)
+    P[0, 2] = (right + left) / (right - left)
+    P[1, 2] = (top + bottom) / (top - bottom)
+    P[3, 2] = z_sign
+    P[2, 2] = z_sign * zfar / (zfar - znear)
+    P[2, 3] = -(zfar * znear) / (zfar - znear)
+    
+    return P

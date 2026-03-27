@@ -23,8 +23,9 @@ class Scene:
     gaussians : GaussianModel
 
     def __init__(self, args : ModelParams, gaussians : GaussianModel, load_iteration=None, shuffle=True, resolution_scales=[1.0]):
-        """b
-        :param path: Path to colmap scene main folder.
+        """
+        :param args: Model parameters.
+        :param gaussians: GaussianModel instance.
         """
         self.model_path = args.model_path
         self.loaded_iter = None
@@ -40,13 +41,24 @@ class Scene:
         self.train_cameras = {}
         self.test_cameras = {}
 
+        # --- [데이터셋 타입 인식 로직 수정 시작] ---
         if os.path.exists(os.path.join(args.source_path, "sparse")):
+            print("Found 'sparse' folder, assuming Colmap data set!")
             scene_info = sceneLoadTypeCallbacks["Colmap"](args.source_path, args.images, args.depths, args.eval, args.train_test_exp)
+        
         elif os.path.exists(os.path.join(args.source_path, "transforms_train.json")):
-            print("Found transforms_train.json file, assuming Blender data set!")
+            print("Found 'transforms_train.json' file, assuming Blender data set!")
             scene_info = sceneLoadTypeCallbacks["Blender"](args.source_path, args.white_background, args.depths, args.eval)
+        
+        # [DR/NeRO 추가] 폴더 내에 .pkl 파일이 하나라도 있으면 Ref-NeRF 형식으로 간주
+        elif any(fname.endswith('.pkl') for fname in os.listdir(args.source_path)):
+            print("Found .pkl file, assuming Ref-NeRF / NeRO data set!")
+            # 주의: dataset_readers.py에 "RefNeRF" 콜백이 정의되어 있어야 합니다.
+            scene_info = sceneLoadTypeCallbacks["RefNeRF"](args.source_path, args.white_background, args.eval)
+        
         else:
-            assert False, "Could not recognize scene type!"
+            assert False, "Could not recognize scene type! (Expected 'sparse', 'transforms_train.json', or '.pkl' file)"
+        # --- [데이터셋 타입 인식 로직 수정 끝] ---
 
         if not self.loaded_iter:
             with open(scene_info.ply_path, 'rb') as src_file, open(os.path.join(self.model_path, "input.ply") , 'wb') as dest_file:
@@ -63,8 +75,8 @@ class Scene:
                 json.dump(json_cams, file)
 
         if shuffle:
-            random.shuffle(scene_info.train_cameras)  # Multi-res consistent random shuffling
-            random.shuffle(scene_info.test_cameras)  # Multi-res consistent random shuffling
+            random.shuffle(scene_info.train_cameras)
+            random.shuffle(scene_info.test_cameras)
 
         self.cameras_extent = scene_info.nerf_normalization["radius"]
 
@@ -80,18 +92,11 @@ class Scene:
                                                            "iteration_" + str(self.loaded_iter),
                                                            "point_cloud.ply"), args.train_test_exp)
         else:
-            self.gaussians.create_from_pcd(scene_info.point_cloud, scene_info.train_cameras, self.cameras_extent)
+            self.gaussians.create_from_pcd(scene_info.point_cloud, self.cameras_extent)
 
     def save(self, iteration):
         point_cloud_path = os.path.join(self.model_path, "point_cloud/iteration_{}".format(iteration))
         self.gaussians.save_ply(os.path.join(point_cloud_path, "point_cloud.ply"))
-        exposure_dict = {
-            image_name: self.gaussians.get_exposure_from_name(image_name).detach().cpu().numpy().tolist()
-            for image_name in self.gaussians.exposure_mapping
-        }
-
-        with open(os.path.join(self.model_path, "exposure.json"), "w") as f:
-            json.dump(exposure_dict, f, indent=2)
 
     def getTrainCameras(self, scale=1.0):
         return self.train_cameras[scale]
